@@ -187,3 +187,56 @@ select:focus {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Screen transitions */
+.card {
+  overflow: hidden;
+  transition: height 0.3s ease;
+}
+
+.leave-forward {
+  animation: slideOutLeft 0.22s ease-in forwards;
+}
+
+.leave-back {
+  animation: slideOutRight 0.22s ease-in forwards;
+}
+
+.enter-forward {
+  animation: slideInRight 0.3s ease-out;
+}
+
+.enter-back {
+  animation: slideInLeft 0.3s ease-out;
+}
+
+@keyframes slideOutLeft {
+  to { opacity: 0; transform: translateX(-40px); }
+}
+
+@keyframes slideOutRight {
+  to { opacity: 0; transform: translateX(40px); }
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .leave-forward,
+  .leave-back,
+  .enter-forward,
+  .enter-back {
+    animation: none;
+  }
+}
