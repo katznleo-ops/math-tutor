@@ -1,39 +1,90 @@
+:root {
+  --bg-top: #fdf6f0;
+  --bg-bottom: #f3eafb;
+  --card: #ffffffcc;
+  --text: #4a4458;
+  --muted: #7d7690;
+  --lavender: #b8a4e3;
+  --pink: #f6c1d1;
+  --mint: #bfe6d6;
+  --sky: #a7d3f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
-  font-family: Arial, Helvetica, sans-serif;
   margin: 0;
-  padding: 20px;
-  background-color: #f5f5f5;
-  color: #222;
+  min-height: 100vh;
+  font-family: "Quicksand", Arial, Helvetica, sans-serif;
+  color: var(--text);
+  background: linear-gradient(160deg, var(--bg-top), var(--bg-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.landing {
+  max-width: 620px;
+  width: 100%;
   text-align: center;
+  background: var(--card);
+  border-radius: 24px;
+  padding: 48px 32px;
+  box-shadow: 0 10px 30px rgba(184, 164, 227, 0.25);
 }
 
 h1 {
-  font-size: 2.5rem;
-  margin-bottom: 10px;
-  color: #2c3e50;
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: #8a6fc9;
+  letter-spacing: 0.5px;
 }
 
 h3 {
   font-size: 1.25rem;
-  font-weight: normal;
-  margin-top: 0;
-  color: #555;
+  font-weight: 600;
+  margin: 0 0 24px;
+  color: #e48aa8;
+}
+
+p {
+  font-size: 1.05rem;
+  line-height: 1.7;
+  margin: 0;
+  color: var(--muted);
 }
 
 button {
+  font-family: inherit;
   font-size: 1rem;
-  padding: 10px 20px;
+  font-weight: 600;
+  padding: 12px 28px;
   border: none;
-  border-radius: 6px;
-  background-color: #3498db;
+  border-radius: 999px;
+  background-color: var(--lavender);
   color: #fff;
   cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
 }
 
 button:hover {
-  background-color: #2980b9;
+  background-color: #a48ed8;
 }
 
 button:active {
-  background-color: #1f6391;
+  transform: scale(0.97);
+}
+
+@media (max-width: 480px) {
+  .landing {
+    padding: 36px 20px;
+  }
+
+  h1 {
+    font-size: 2.3rem;
+  }
 }
