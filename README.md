@@ -25,4 +25,4 @@ Then open http://localhost:3000.
 2. In the project's Settings → Environment Variables, add `GEMINI_API_KEY` with your key. Optional: add `GEMINI_MODEL` to use a different Gemini model (the default is `gemini-3.8-flash`). If that model is busy, the chat automatically retries and then falls back to `gemini-flash-latest` and `gemini-flash-lite-latest`; set `GEMINI_FALLBACK_MODELS` (comma-separated) to change that list.
 3. Deploy. The chat works at your Vercel URL.
 
-Opening `index.html` straight from your files (or GitHub Pages) shows the whole site, but the chat can't answer there, because the AI part needs the server function.
+The copy on GitHub Pages (and `index.html` opened from your files) sends chat messages to the Vercel site, since GitHub Pages can't run the server function. If your Vercel address changes, update `VERCEL_SITE` in `app.js`.

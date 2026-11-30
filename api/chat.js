@@ -119,25 +119,45 @@ async function startReply(contents, config, signal) {
   throw lastError;
 }
 
-function errorResponse(status, message) {
-  return Response.json({ error: message }, { status });
+// Other sites allowed to use this chat server (the copy on GitHub Pages)
+const ALLOWED_ORIGINS = ["https://katznleo-ops.github.io"];
+
+function corsHeaders(request) {
+  const origin = request.headers.get("origin");
+  if (!ALLOWED_ORIGINS.includes(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+// The browser asks permission (OPTIONS) before sending a message from another site
+export function OPTIONS(request) {
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
+}
+
+function errorResponse(status, message, request) {
+  return Response.json({ error: message }, { status, headers: corsHeaders(request) });
 }
 
 export async function POST(request) {
   if (!ai) {
-    return errorResponse(500, "The server is missing its GEMINI_API_KEY.");
+    return errorResponse(500, "The server is missing its GEMINI_API_KEY.", request);
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return errorResponse(400, "Request body must be JSON.");
+    return errorResponse(400, "Request body must be JSON.", request);
   }
 
   const contents = toGeminiContents(body?.messages);
   if (!contents) {
-    return errorResponse(400, "The conversation must end with a message from the student.");
+    return errorResponse(400, "The conversation must end with a message from the student.", request);
   }
 
   const encoder = new TextEncoder();
@@ -191,6 +211,7 @@ export async function POST(request) {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
+      ...corsHeaders(request),
     },
   });
 }

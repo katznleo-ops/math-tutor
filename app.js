@@ -180,6 +180,12 @@ function getProfile() {
 
 // ---------- Chat ----------
 
+// The chat server lives on Vercel. When the site is opened somewhere that
+// can't run it (GitHub Pages, or straight from your files), send messages there.
+const VERCEL_SITE = "https://math-tutor-tau-woad.vercel.app";
+const runsOwnServer = location.protocol.startsWith("http") && !location.hostname.endsWith("github.io");
+const CHAT_URL = runsOwnServer ? "/api/chat" : VERCEL_SITE + "/api/chat";
+
 // Only real back-and-forth goes to the AI; the welcome message stays on screen only.
 let conversation = [];
 let isWaiting = false;
@@ -291,7 +297,7 @@ async function sendMessage(text) {
   let reply = "";
 
   try {
-    const response = await fetch("/api/chat", {
+    const response = await fetch(CHAT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
