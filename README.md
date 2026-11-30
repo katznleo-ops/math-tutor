@@ -4,6 +4,9 @@ A math tutoring site. Students pick their grade, course and the part of the cour
 
 ## Files
 
+For a full walkthrough of every file, see [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
+
 - `index.html`, `style.css`, `app.js`: the website
 - `api/chat.js`: the serverless function the chat talks to (`/api/chat`)
 - `dev-server.js`: runs everything on your own computer
