@@ -20,7 +20,10 @@
       <p id="intro">
         In need of better math tutoring? You've come to the right place. Higher Math is the perfect platform for math students of all grades to sharpen their skills and grow intellectually. The best help you'll ever get.
       </p>
-      <button id="startButton" class="primary">Start getting help now!</button>
+      <div class="landing-buttons">
+        <button id="startButton" class="primary">Start getting help now!</button>
+        <button id="savedChatsButton" class="secondary hidden">Saved chats</button>
+      </div>
     </section>
 
     <!-- Step 1: Grade -->
@@ -75,36 +78,54 @@
 
     <!-- Chat with the tutor -->
     <section id="chatStep" class="screen chat-screen hidden">
-      <header class="chat-header">
-        <div class="chat-heading">
-          <h2 id="chatTitle">Higher Math Tutor</h2>
-          <div id="topicTags" class="topic-tags"></div>
-        </div>
-        <div class="chat-actions">
-          <label class="toggle" title="Get nudges in the right direction instead of full solutions">
-            <input type="checkbox" id="hintsToggle">
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            <span class="toggle-label">Hints only</span>
-          </label>
-          <button id="newChatButton" class="small-button">New chat</button>
-          <button id="changeTopicButton" class="small-button">Change topic</button>
-        </div>
-      </header>
+      <div class="chat-layout">
 
-      <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+        <!-- Saved chats -->
+        <aside id="chatSidebar" class="chat-sidebar">
+          <div class="sidebar-top">
+            <h4>Saved chats</h4>
+            <button id="closeSidebarButton" class="icon-button" aria-label="Close saved chats">×</button>
+          </div>
+          <button id="sidebarNewChatButton" class="primary new-chat-button">+ New chat</button>
+          <ul id="chatList" class="chat-list"></ul>
+          <p id="chatListEmpty" class="chat-list-empty">Your chats will show up here.</p>
+        </aside>
 
-      <div id="chatSuggestions" class="chat-suggestions">
-        <button class="suggestion" data-prompt="Can you explain the main idea of this topic in simple terms?">Explain this topic</button>
-        <button class="suggestion" data-prompt="Give me a practice problem on this topic. Don't show the answer until I try it.">Give me a practice problem</button>
-        <button class="suggestion" data-prompt="I'm stuck on a problem. Here it is: ">I'm stuck on a problem</button>
-        <button class="suggestion" data-prompt="Can you check my work? Here's what I did: ">Check my work</button>
+        <div class="chat-main">
+          <header class="chat-header">
+            <div class="chat-heading">
+              <h2 id="chatTitle">Higher Math Tutor</h2>
+              <div id="topicTags" class="topic-tags"></div>
+            </div>
+            <div class="chat-actions">
+              <button id="chatsToggleButton" class="small-button chats-toggle">Chats</button>
+              <label class="toggle" title="Get nudges in the right direction instead of full solutions">
+                <input type="checkbox" id="hintsToggle">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                <span class="toggle-label">Hints only</span>
+              </label>
+              <button id="newChatButton" class="small-button">New chat</button>
+              <button id="changeTopicButton" class="small-button">Change topic</button>
+            </div>
+          </header>
+
+          <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+
+          <div id="chatSuggestions" class="chat-suggestions">
+            <button class="suggestion" data-prompt="Can you explain the main idea of this topic in simple terms?">Explain this topic</button>
+            <button class="suggestion" data-prompt="Give me a practice problem on this topic. Don't show the answer until I try it.">Give me a practice problem</button>
+            <button class="suggestion" data-prompt="I'm stuck on a problem. Here it is: ">I'm stuck on a problem</button>
+            <button class="suggestion" data-prompt="Can you check my work? Here's what I did: ">Check my work</button>
+          </div>
+
+          <form id="chatForm" class="chat-form">
+            <textarea id="chatInput" rows="1" placeholder="Ask a question..."></textarea>
+            <button id="sendButton" type="submit" class="primary" disabled>Send</button>
+          </form>
+          <p class="chat-footnote">Enter to send, Shift + Enter for a new line</p>
+        </div>
+
       </div>
-
-      <form id="chatForm" class="chat-form">
-        <textarea id="chatInput" rows="1" placeholder="Ask a question..."></textarea>
-        <button id="sendButton" type="submit" class="primary" disabled>Send</button>
-      </form>
-      <p class="chat-footnote">Enter to send, Shift + Enter for a new line</p>
     </section>
 
   </main>

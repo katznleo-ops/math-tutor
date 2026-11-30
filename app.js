@@ -7,6 +7,7 @@ const title = document.getElementById("title");
 const caption = document.getElementById("caption");
 const intro = document.getElementById("intro");
 const startButton = document.getElementById("startButton");
+const savedChatsButton = document.getElementById("savedChatsButton");
 
 // Step 1: Grade
 const gradeStep = document.getElementById("gradeStep");
@@ -28,6 +29,12 @@ const unitNext = document.getElementById("unitNext");
 
 // Chat
 const chatStep = document.getElementById("chatStep");
+const chatSidebar = document.getElementById("chatSidebar");
+const chatList = document.getElementById("chatList");
+const chatListEmpty = document.getElementById("chatListEmpty");
+const sidebarNewChatButton = document.getElementById("sidebarNewChatButton");
+const closeSidebarButton = document.getElementById("closeSidebarButton");
+const chatsToggleButton = document.getElementById("chatsToggleButton");
 const chatTitle = document.getElementById("chatTitle");
 const topicTags = document.getElementById("topicTags");
 const hintsToggle = document.getElementById("hintsToggle");
@@ -137,6 +144,7 @@ async function showScreen(nextScreen, direction = "forward") {
 
   currentScreen = nextScreen;
   isSwitching = false;
+  if (!goingToChat) matchStepHeights(); // e.g. the landing page gained a "Saved chats" button
 }
 
 // ---------- Answer choices ----------
@@ -186,8 +194,7 @@ const VERCEL_SITE = "https://math-tutor-tau-woad.vercel.app";
 const runsOwnServer = location.protocol.startsWith("http") && !location.hostname.endsWith("github.io");
 const CHAT_URL = runsOwnServer ? "/api/chat" : VERCEL_SITE + "/api/chat";
 
-// Only real back-and-forth goes to the AI; the welcome message stays on screen only.
-let conversation = [];
+let currentChat = null; // { id, profile, topic, messages, updatedAt }
 let isWaiting = false;
 let activeRequest = null;
 
@@ -230,39 +237,133 @@ function makeTag(text, extraClass) {
   return tag;
 }
 
-function welcomeText(profile) {
+// Until the AI sends a short label, use the first few words of what the student typed
+function quickTopic(unit) {
+  const words = unit.split(/\s+/).filter(Boolean);
+  return words.slice(0, 4).join(" ") + (words.length > 4 ? "…" : "");
+}
+
+function renderTags() {
+  const { profile, topic } = currentChat;
+  const topicTag = makeTag(topic, "pink");
+  topicTag.id = "topicTag";
+  topicTag.title = profile.unit;
+  topicTags.replaceChildren(makeTag(profile.grade), makeTag(profile.course), topicTag);
+}
+
+// Shown only if the AI can't be reached for the welcome message
+function fallbackWelcome(profile) {
   return (
-    `Hi! I'm your Higher Math tutor. I see you're in ${profile.course} ` +
-    `(${profile.grade}), working on "${profile.unit}".\n\n` +
-    "Tell me what you're stuck on, paste a problem, or pick one of the options below. " +
-    "We'll go through it together, one step at a time."
+    `Hi! I'm your Higher Math tutor. I see you're in ${profile.course} (${profile.grade}), ` +
+    `working on ${currentChat.topic}. What would you like help with?`
   );
 }
 
-function startChat() {
-  const profile = getProfile();
+// ---------- Saved chats (kept in this browser) ----------
 
-  topicTags.replaceChildren(
-    makeTag(profile.grade),
-    makeTag(profile.course),
-    makeTag(profile.unit, "pink")
-  );
+const STORAGE_KEY = "higherMath.chats";
+const MAX_SAVED_CHATS = 30;
 
-  resetChat();
-  showScreen(chatStep, "forward");
+function loadChats() {
+  try {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(list)
+      ? list.filter((chat) => chat && chat.id && chat.profile && Array.isArray(chat.messages))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-function resetChat() {
+let savedChats = loadChats();
+
+function storeChats() {
+  savedChats.sort((a, b) => b.updatedAt - a.updatedAt);
+  savedChats = savedChats.slice(0, MAX_SAVED_CHATS);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedChats));
+  } catch {
+    // Storage can be full or turned off; the chat still works, it just isn't saved
+  }
+  renderChatList();
+}
+
+// A chat is saved once the student has said something in it
+function saveCurrentChat() {
+  if (!currentChat || !currentChat.messages.some((m) => m.role === "user")) return;
+  currentChat.updatedAt = Date.now();
+  if (!savedChats.includes(currentChat)) savedChats.push(currentChat);
+  storeChats();
+}
+
+function timeAgo(time) {
+  const minutes = Math.round((Date.now() - time) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + " min ago";
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
+  const days = Math.round(hours / 24);
+  if (days < 7) return days + (days === 1 ? " day ago" : " days ago");
+  return new Date(time).toLocaleDateString();
+}
+
+function renderChatList() {
+  chatList.replaceChildren();
+
+  savedChats.forEach((chat) => {
+    const item = document.createElement("li");
+    item.className = "chat-item" + (chat === currentChat ? " active" : "");
+
+    const open = document.createElement("button");
+    open.className = "chat-item-open";
+    const title = document.createElement("span");
+    title.className = "chat-item-title";
+    title.textContent = chat.topic;
+    const meta = document.createElement("span");
+    meta.className = "chat-item-meta";
+    meta.textContent = `${chat.profile.course} · ${timeAgo(chat.updatedAt)}`;
+    open.append(title, meta);
+    open.addEventListener("click", () => {
+      openChat(chat);
+      chatSidebar.classList.remove("open");
+    });
+
+    const remove = document.createElement("button");
+    remove.className = "chat-item-delete";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Delete chat "${chat.topic}"`);
+    remove.addEventListener("click", () => deleteChat(chat));
+
+    item.append(open, remove);
+    chatList.append(item);
+  });
+
+  chatListEmpty.classList.toggle("hidden", savedChats.length > 0);
+  savedChatsButton.classList.toggle("hidden", savedChats.length === 0);
+  savedChatsButton.textContent = `Saved chats (${savedChats.length})`;
+}
+
+function deleteChat(chat) {
+  if (!confirm(`Delete the chat "${chat.topic}"?`)) return;
+  savedChats = savedChats.filter((c) => c !== chat);
+  storeChats();
+
+  if (chat === currentChat) {
+    if (savedChats.length) openChat(savedChats[0]);
+    else startNewChat(chat.profile, chat.topic);
+  }
+}
+
+// ---------- Talking to the AI ----------
+
+function stopActiveRequest() {
   if (activeRequest) activeRequest.abort();
   activeRequest = null;
   isWaiting = false;
-  conversation = [];
-  chatMessages.replaceChildren();
-  chatSuggestions.classList.remove("hidden");
-  chatInput.value = "";
-  resizeInput();
-  updateSendButton();
-  addMessage("ai", welcomeText(getProfile()));
+}
+
+function updateSendButton() {
+  sendButton.disabled = isWaiting || chatInput.value.trim() === "";
 }
 
 // Grow the message box with what's typed (up to the max height in style.css)
@@ -272,28 +373,18 @@ function resizeInput() {
   chatInput.style.height = chatInput.scrollHeight + "px";
 }
 
-function updateSendButton() {
-  sendButton.disabled = isWaiting || chatInput.value.trim() === "";
-}
-
-async function sendMessage(text) {
-  text = text.trim();
-  if (!text || isWaiting) return;
-
-  chatSuggestions.classList.add("hidden");
-  addMessage("user", text);
-  conversation.push({ role: "user", content: text });
-
-  chatInput.value = "";
-  resizeInput();
+// Ask the AI for its next message in the current chat and stream it onto the screen.
+// With no messages yet, the AI writes the welcome.
+async function requestReply() {
+  const chat = currentChat;
+  const isWelcome = chat.messages.length === 0;
+  const controller = new AbortController();
+  activeRequest = controller;
   isWaiting = true;
   updateSendButton();
 
   const bubble = addMessage("ai", "");
   showTyping(bubble);
-
-  const controller = new AbortController();
-  activeRequest = controller;
   let reply = "";
 
   try {
@@ -301,8 +392,8 @@ async function sendMessage(text) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: conversation,
-        profile: getProfile(),
+        messages: chat.messages,
+        profile: chat.profile,
         hintsOnly: hintsToggle.checked,
       }),
       signal: controller.signal,
@@ -312,10 +403,8 @@ async function sendMessage(text) {
       throw new Error("Server answered with status " + response.status);
     }
 
-    // Show the reply as it streams in
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -325,18 +414,23 @@ async function sendMessage(text) {
     }
 
     if (!reply.trim()) throw new Error("Empty reply");
-    conversation.push({ role: "assistant", content: reply });
+    chat.messages.push({ role: "assistant", content: reply });
+    saveCurrentChat();
   } catch (error) {
     if (error.name === "AbortError") return;
-
-    // Drop the unanswered question so the conversation stays valid
-    conversation.pop();
-    bubble.parentElement.remove();
-    addMessage(
-      "error",
-      "Sorry, I couldn't reach the tutor just now. Check your connection and try again."
-    );
     console.error(error);
+
+    if (isWelcome) {
+      // Still greet the student, just without the AI
+      const text = fallbackWelcome(chat.profile);
+      bubble.textContent = text;
+      chat.messages.push({ role: "assistant", content: text });
+    } else {
+      // Drop the unanswered question so the conversation stays valid
+      chat.messages.pop();
+      bubble.parentElement.remove();
+      addMessage("error", "Sorry, I couldn't reach the tutor just now. Check your connection and try again.");
+    }
   } finally {
     if (activeRequest === controller) {
       activeRequest = null;
@@ -344,6 +438,90 @@ async function sendMessage(text) {
       updateSendButton();
     }
   }
+}
+
+// Ask the AI for a 2-4 word label for what the student said they're working on
+async function requestTopicLabel(chat) {
+  try {
+    const response = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "topic", profile: chat.profile }),
+    });
+    if (!response.ok) return;
+    const { topic } = await response.json();
+    if (typeof topic !== "string" || !topic.trim()) return;
+
+    chat.topic = topic.trim();
+    if (chat === currentChat) {
+      const tag = document.getElementById("topicTag");
+      if (tag) {
+        tag.textContent = chat.topic;
+        tag.classList.add("updated");
+      }
+    }
+    if (savedChats.includes(chat)) storeChats();
+    else renderChatList();
+  } catch (error) {
+    console.error("Couldn't get a topic label:", error);
+  }
+}
+
+function sendMessage(text) {
+  text = text.trim();
+  if (!text || isWaiting || !currentChat) return;
+
+  chatSuggestions.classList.add("hidden");
+  addMessage("user", text);
+  currentChat.messages.push({ role: "user", content: text });
+  saveCurrentChat();
+
+  chatInput.value = "";
+  resizeInput();
+  requestReply();
+}
+
+// ---------- Opening chats ----------
+
+function showChatScreen() {
+  if (currentScreen === chatStep) return;
+  showScreen(chatStep, "forward").then(resizeInput);
+}
+
+function openChat(chat) {
+  stopActiveRequest();
+  currentChat = chat;
+
+  renderTags();
+  chatMessages.replaceChildren();
+  chat.messages.forEach((m) => addMessage(m.role === "user" ? "user" : "ai", m.content));
+  chatSuggestions.classList.toggle("hidden", chat.messages.some((m) => m.role === "user"));
+  chatInput.value = "";
+  resizeInput();
+  updateSendButton();
+  renderChatList();
+  showChatScreen();
+
+  // A chat that never got its welcome (for example, closed too early) gets one now
+  if (chat.messages.length === 0) requestReply();
+}
+
+function startNewChat(profile, topic) {
+  const chat = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    profile,
+    topic: topic || quickTopic(profile.unit),
+    messages: [],
+    updatedAt: Date.now(),
+  };
+
+  openChat(chat);
+  if (!topic) requestTopicLabel(chat);
+}
+
+// Coming from the three question steps
+function startChatFromSteps() {
+  startNewChat(getProfile());
 }
 
 // Quick-start buttons: questions send right away, "stuck"/"check" ones fill the box for you
@@ -380,12 +558,29 @@ chatInput.addEventListener("input", () => {
   updateSendButton();
 });
 
-newChatButton.addEventListener("click", resetChat);
+// A new chat keeps the same course and topic
+function newChatSameTopic() {
+  if (currentChat) startNewChat(currentChat.profile, currentChat.topic);
+  chatSidebar.classList.remove("open");
+}
+
+newChatButton.addEventListener("click", newChatSameTopic);
+sidebarNewChatButton.addEventListener("click", newChatSameTopic);
 
 changeTopicButton.addEventListener("click", () => {
-  if (activeRequest) activeRequest.abort();
+  stopActiveRequest();
+  chatSidebar.classList.remove("open");
   showScreen(unitStep, "back").then(() => matchStepHeights());
 });
+
+chatsToggleButton.addEventListener("click", () => chatSidebar.classList.toggle("open"));
+closeSidebarButton.addEventListener("click", () => chatSidebar.classList.remove("open"));
+
+savedChatsButton.addEventListener("click", () => {
+  if (savedChats.length) openChat(savedChats[0]);
+});
+
+renderChatList();
 
 // ---------- Navigation ----------
 
@@ -398,7 +593,7 @@ courseBack.addEventListener("click", () => showScreen(gradeStep, "back"));
 courseNext.addEventListener("click", () => showScreen(unitStep, "forward"));
 
 unitBack.addEventListener("click", () => showScreen(courseStep, "back"));
-unitNext.addEventListener("click", startChat);
+unitNext.addEventListener("click", startChatFromSteps);
 
 // ---------- Start-up ----------
 

@@ -49,19 +49,25 @@ function cleanText(value, maxChars) {
   return typeof value === "string" ? value.trim().slice(0, maxChars) : "";
 }
 
-// Turn the browser's conversation into Gemini's format, checking it on the way
+// Stands in for the student when the AI speaks first (the welcome message)
+const OPENING_NOTE = "(I just opened the chat.)";
+
+// Turn the browser's conversation into Gemini's format, checking it on the way.
+// An empty conversation means "write the welcome message".
 function toGeminiContents(messages) {
-  if (!Array.isArray(messages) || messages.length === 0) return null;
+  if (!Array.isArray(messages)) return null;
 
   const cleaned = messages.slice(-MAX_MESSAGES).map((message) => ({
     role: message?.role === "assistant" ? "model" : "user",
     text: cleanText(message?.content, MAX_MESSAGE_CHARS),
   }));
-
-  // The conversation has to start and end with the student
-  while (cleaned.length && cleaned[0].role !== "user") cleaned.shift();
-  if (!cleaned.length || cleaned.at(-1).role !== "user") return null;
   if (cleaned.some((message) => message.text === "")) return null;
+
+  // Gemini needs the student to go first, so the AI's welcome follows the opening note
+  if (!cleaned.length || cleaned[0].role === "model") {
+    cleaned.unshift({ role: "user", text: OPENING_NOTE });
+  }
+  if (cleaned.at(-1).role !== "user") return null;
 
   return cleaned.map(({ role, text }) => ({ role, parts: [{ text }] }));
 }
@@ -78,7 +84,7 @@ About this student (they filled this in themselves):
 - Course: ${course}
 - Part of the course they're on: ${unit}
 
-The website has already greeted the student and told them what you can help with, so jump straight into helping.${hintsOnly ? "\n\n" + HINTS_ONLY_NOTE : ""}`;
+The student's first message is always the automatic note "${OPENING_NOTE}". Answer it with a short, friendly welcome of two or three sentences: mention their course and what they're working on, and ask what they'd like help with (for example a problem they're stuck on, an explanation, or practice). Don't start teaching yet.${hintsOnly ? "\n\n" + HINTS_ONLY_NOTE : ""}`;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -217,6 +223,30 @@ function errorResponse(status, message, request) {
   return Response.json({ error: message }, { status, headers: corsHeaders(request) });
 }
 
+// Turn the student's description of where they are in the course into a short label
+async function summarizeTopic(profile, signal) {
+  const course = cleanText(profile?.course, MAX_PROFILE_CHARS) || "a math course";
+  const unit = cleanText(profile?.unit, MAX_PROFILE_CHARS);
+  if (!unit) return null;
+
+  const config = {
+    systemInstruction:
+      "You write short topic labels for a math tutoring app. Reply with only the label: 2 to 4 words in Title Case, no quotes, no ending punctuation. If the description isn't about math, reply with General Math Help.",
+    maxOutputTokens: 256,
+    abortSignal: signal,
+  };
+  const contents = [{ role: "user", parts: [{ text: `Course: ${course}\nWhat the student is working on: ${unit}` }] }];
+
+  const { chunks, first } = await startReply(contents, config, signal);
+  let text = "";
+  for (let next = first; !next.done; next = await chunks.next()) {
+    text += next.value.text || "";
+  }
+
+  const label = text.split("\n")[0].replace(/["*#.]/g, "").trim().slice(0, 40);
+  return label || null;
+}
+
 export async function POST(request) {
   if (!ai) {
     return errorResponse(500, "The server is missing its GEMINI_API_KEY.", request);
@@ -227,6 +257,17 @@ export async function POST(request) {
     body = await request.json();
   } catch {
     return errorResponse(400, "Request body must be JSON.", request);
+  }
+
+  if (body?.task === "topic") {
+    try {
+      const topic = await summarizeTopic(body?.profile, request.signal);
+      if (!topic) return errorResponse(400, "Nothing to summarize.", request);
+      return Response.json({ topic }, { headers: corsHeaders(request) });
+    } catch (error) {
+      logError(error);
+      return errorResponse(502, "Couldn't summarize the topic.", request);
+    }
   }
 
   const contents = toGeminiContents(body?.messages);
