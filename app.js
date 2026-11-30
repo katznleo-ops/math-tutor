@@ -22,7 +22,7 @@ const courseNext = document.getElementById("courseNext");
 
 // Step 3: Course section
 const unitStep = document.getElementById("unitStep");
-const unitSelect = document.getElementById("unitSelect");
+const courseText = document.getElementById("courseText");
 const unitBack = document.getElementById("unitBack");
 const unitNext = document.getElementById("unitNext");
 
@@ -118,9 +118,9 @@ function setUpOptions(container, key, nextButton) {
 setUpOptions(gradeOptions, "grade", gradeNext);
 setUpOptions(courseOptions, "course", courseNext);
 
-unitSelect.addEventListener("change", () => {
-  answers.unit = unitSelect.value;
-  unitNext.disabled = !unitSelect.value;
+courseText.addEventListener("input", () => {
+  answers.unit = courseText.value.trim();
+  unitNext.disabled = answers.unit === "";
 });
 
 // ---------- Navigation ----------

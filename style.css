@@ -149,18 +149,25 @@ button:disabled {
 }
 
 /* Text Area */
-.text.area {
-  width: 300px;
-  height: 100px;
-  border: 3px solid #cccccc;
-  padding: 8px;
+.text-area {
+  width: 100%;
+  min-height: 120px;
+  padding: 12px 16px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
   font-family: inherit;
-  font-size: 12px;
-  background-color: #ffffff;
-  box-sizing: border-box; /* ensures padding doesn't affect width */
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  background-color: #fff;
+  resize: vertical;
 }
 
-select:focus {
+.text-area::placeholder {
+  color: var(--muted);
+}
+
+.text-area:focus {
   outline: none;
   border-color: var(--lavender);
 }
@@ -186,7 +193,6 @@ select:focus {
     grid-template-columns: repeat(2, 1fr);
   }
 }
-
 
 /* Screen transitions */
 .card {
