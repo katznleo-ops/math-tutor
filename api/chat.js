@@ -7,6 +7,14 @@ import { ApiError, GoogleGenAI } from "@google/genai";
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
+// If the main model is busy (Gemini sometimes answers "high demand"), try these next
+const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-flash-lite-latest")
+  .split(",")
+  .map((name) => name.trim())
+  .filter((name) => name && name !== MODEL);
+const MODELS = [MODEL, ...FALLBACK_MODELS];
+const ATTEMPTS_PER_MODEL = 2;
+
 const MAX_MESSAGES = 40; // longest conversation we accept
 const MAX_MESSAGE_CHARS = 4000; // longest single message
 const MAX_PROFILE_CHARS = 200; // grade / course / topic
@@ -72,6 +80,45 @@ About this student (they filled this in themselves):
 The website has already greeted the student and told them what you can help with, so jump straight into helping.${hintsOnly ? "\n\n" + HINTS_ONLY_NOTE : ""}`;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Busy or temporary errors are worth retrying; a bad key or bad request is not
+function isTemporary(error) {
+  return error instanceof ApiError && [429, 500, 502, 503, 504].includes(error.status);
+}
+
+function isMissingModel(error) {
+  return error instanceof ApiError && error.status === 404;
+}
+
+// Start a reply, retrying and switching models while Gemini is overloaded.
+// Returns the stream plus its first chunk, so errors that only show up on the
+// first read are retried too.
+async function startReply(contents, config, signal) {
+  let lastError;
+
+  for (const model of MODELS) {
+    for (let attempt = 1; attempt <= ATTEMPTS_PER_MODEL; attempt++) {
+      try {
+        const response = await ai.models.generateContentStream({ model, contents, config });
+        const chunks = response[Symbol.asyncIterator]();
+        const first = await chunks.next();
+        return { chunks, first };
+      } catch (error) {
+        lastError = error;
+        if (signal?.aborted) throw error;
+        if (isMissingModel(error)) break; // try the next model
+        if (!isTemporary(error)) throw error;
+
+        console.warn(`Gemini ${model} attempt ${attempt} failed with ${error.status}.`);
+        if (attempt < ATTEMPTS_PER_MODEL) await sleep(700 * attempt);
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 function errorResponse(status, message) {
   return Response.json({ error: message }, { status });
 }
@@ -102,17 +149,15 @@ export async function POST(request) {
       let finishReason = null;
 
       try {
-        const response = await ai.models.generateContentStream({
-          model: MODEL,
-          contents,
-          config: {
-            systemInstruction: buildSystemPrompt(body?.profile, body?.hintsOnly === true),
-            maxOutputTokens: 8192,
-            abortSignal: request.signal,
-          },
-        });
+        const config = {
+          systemInstruction: buildSystemPrompt(body?.profile, body?.hintsOnly === true),
+          maxOutputTokens: 8192,
+          abortSignal: request.signal,
+        };
+        const { chunks, first } = await startReply(contents, config, request.signal);
 
-        for await (const chunk of response) {
+        for (let next = first; !next.done; next = await chunks.next()) {
+          const chunk = next.value;
           if (chunk.text) {
             sentText = true;
             controller.enqueue(encoder.encode(chunk.text));
@@ -131,11 +176,10 @@ export async function POST(request) {
       } catch (error) {
         if (!request.signal?.aborted) {
           logError(error);
-          controller.enqueue(
-            encoder.encode(
-              (sentText ? "\n\n" : "") + "Sorry, something went wrong on my end. Please try sending that again."
-            )
-          );
+          const message = isTemporary(error)
+            ? "The tutor is really busy right now. Give it a few seconds and send your message again."
+            : "Sorry, something went wrong on my end. Please try sending that again.";
+          controller.enqueue(encoder.encode((sentText ? "\n\n" : "") + message));
         }
       } finally {
         controller.close();

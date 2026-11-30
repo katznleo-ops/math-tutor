@@ -22,7 +22,7 @@ Then open http://localhost:3000.
 ## Put it online (Vercel)
 
 1. Import this GitHub repo as a new project on vercel.com. No build settings needed.
-2. In the project's Settings → Environment Variables, add `GEMINI_API_KEY` with your key. Optional: add `GEMINI_MODEL` to use a different Gemini model (the default is `gemini-3.8-flash`).
+2. In the project's Settings → Environment Variables, add `GEMINI_API_KEY` with your key. Optional: add `GEMINI_MODEL` to use a different Gemini model (the default is `gemini-3.8-flash`). If that model is busy, the chat automatically retries and then falls back to `gemini-flash-latest` and `gemini-flash-lite-latest`; set `GEMINI_FALLBACK_MODELS` (comma-separated) to change that list.
 3. Deploy. The chat works at your Vercel URL.
 
 Opening `index.html` straight from your files (or GitHub Pages) shows the whole site, but the chat can't answer there, because the AI part needs the server function.
