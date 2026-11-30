@@ -47,13 +47,13 @@
       <p class="step-count">Step 2 of 3</p>
       <h3>What course are you in?</h3>
       <div id="courseOptions" class="options grid">
-        <button class="option" data-value="course1"></button>
-        <button class="option" data-value="course2"></button>
-        <button class="option" data-value="course3"></button>
-        <button class="option" data-value="course4"></button>
-        <button class="option" data-value="course5"></button>
-        <button class="option" data-value="course6"></button>
-        <button class="option" data-value="course7"></button>
+        <button class="option" data-value="algebra1">Algebra 1</button>
+        <button class="option" data-value="algebra2">Algebra 2</button>
+        <button class="option" data-value="geometry">Geometry</button>
+        <button class="option" data-value="apstats">AP Statistics</button>
+        <button class="option" data-value="apprecalc">AP Precalculus</button>
+        <button class="option" data-value="apcalcab">AP Calculus AB</button>
+        <button class="option" data-value="apcalcbc">AP Calculus BC</button>
       </div>
       <div class="nav">
         <button id="courseBack" class="secondary">Back</button>
@@ -65,9 +65,7 @@
     <section id="unitStep" class="screen hidden">
       <p class="step-count">Step 3 of 3</p>
       <h3>What part of the course are you on?</h3>
-      <select id="unitSelect">
-        <option value="" selected disabled>Choose a section</option>
-      </select>
+      <textarea id="courseText" class="textArea" placeholder="Type in the part of the course you are on"></textarea>
       <div class="nav">
         <button id="unitBack" class="secondary">Back</button>
         <button id="unitNext" class="primary" disabled>Next</button>
