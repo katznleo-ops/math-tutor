@@ -5,10 +5,11 @@
 import { ApiError, GoogleGenAI } from "@google/genai";
 
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 
-// If the main model is busy (Gemini sometimes answers "high demand"), try these next
-const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-flash-lite-latest")
+// Optional backup models to try if the main one is busy (comma-separated).
+// If none of these work, the server asks Google which models the key can use.
+const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || "")
   .split(",")
   .map((name) => name.trim())
   .filter((name) => name && name !== MODEL);
@@ -91,32 +92,105 @@ function isMissingModel(error) {
   return error instanceof ApiError && error.status === 404;
 }
 
-// Start a reply, retrying and switching models while Gemini is overloaded.
-// Returns the stream plus its first chunk, so errors that only show up on the
-// first read are retried too.
+// Model names your key can actually use, asked from Google once and then remembered
+let discoveredModels = null;
+
+const SKIP_MODEL_WORDS = ["image", "tts", "audio", "live", "embedding", "robotics", "omni", "banana", "veo", "imagen", "aqa"];
+
+async function findAvailableModels() {
+  if (discoveredModels) return discoveredModels;
+
+  const names = [];
+  const pager = await ai.models.list();
+  for await (const model of pager) {
+    const name = (model.name || "").replace(/^models\//, "");
+    const actions = model.supportedActions || [];
+    const canChat = actions.length === 0 || actions.includes("generateContent");
+    if (name && canChat && !SKIP_MODEL_WORDS.some((word) => name.includes(word))) {
+      names.push(name);
+    }
+  }
+
+  // Prefer fast "flash" models for a chat, then "lite", then anything else
+  const rank = (name) => (name.includes("flash") && !name.includes("lite") ? 0 : name.includes("lite") ? 1 : 2);
+  names.sort((a, b) => rank(a) - rank(b));
+
+  discoveredModels = names;
+  return names;
+}
+
+// Try one model: returns the stream plus its first chunk, so errors that only
+// show up on the first read are caught here too.
+async function tryModel(model, contents, config) {
+  const response = await ai.models.generateContentStream({ model, contents, config });
+  const chunks = response[Symbol.asyncIterator]();
+  const first = await chunks.next();
+  return { chunks, first };
+}
+
+// Start a reply. Retries busy models, skips models that don't exist for this
+// key, and if none of the configured ones work, asks Google which models do.
 async function startReply(contents, config, signal) {
   let lastError;
+  const tried = new Set();
 
-  for (const model of MODELS) {
-    for (let attempt = 1; attempt <= ATTEMPTS_PER_MODEL; attempt++) {
+  async function attempt(model, tries) {
+    tried.add(model);
+    for (let attempt = 1; attempt <= tries; attempt++) {
       try {
-        const response = await ai.models.generateContentStream({ model, contents, config });
-        const chunks = response[Symbol.asyncIterator]();
-        const first = await chunks.next();
-        return { chunks, first };
+        return await tryModel(model, contents, config);
       } catch (error) {
         lastError = error;
         if (signal?.aborted) throw error;
-        if (isMissingModel(error)) break; // try the next model
+        if (isMissingModel(error)) {
+          console.warn(`Gemini model ${model} is not available for this key, skipping it.`);
+          return null;
+        }
         if (!isTemporary(error)) throw error;
-
         console.warn(`Gemini ${model} attempt ${attempt} failed with ${error.status}.`);
-        if (attempt < ATTEMPTS_PER_MODEL) await sleep(700 * attempt);
+        if (attempt < tries) await sleep(700 * attempt);
       }
+    }
+    return null;
+  }
+
+  for (const model of MODELS) {
+    const reply = await attempt(model, ATTEMPTS_PER_MODEL);
+    if (reply) return reply;
+  }
+
+  // None of the configured models worked: try ones Google says this key can use
+  let available = [];
+  try {
+    available = await findAvailableModels();
+  } catch (error) {
+    console.error("Couldn't list Gemini models:", error.message);
+  }
+
+  for (const model of available.filter((name) => !tried.has(name)).slice(0, 3)) {
+    const reply = await attempt(model, 1);
+    if (reply) {
+      console.warn(`Using Gemini model ${model}. Set GEMINI_MODEL=${model} on Vercel to use it directly.`);
+      return reply;
     }
   }
 
   throw lastError;
+}
+
+// Visiting /api/chat in a browser shows which models this key can use
+export async function GET() {
+  if (!ai) return Response.json({ ok: false, problem: "GEMINI_API_KEY is not set on the server." }, { status: 500 });
+  try {
+    discoveredModels = null;
+    const available = await findAvailableModels();
+    return Response.json({ ok: true, configured: MODELS, available });
+  } catch (error) {
+    return Response.json(
+      { ok: false, problem: "Google rejected the request to list models.", status: error.status ?? null, message: String(error.message).slice(0, 300) },
+      { status: 502 }
+    );
+  }
 }
 
 // Other sites allowed to use this chat server (the copy on GitHub Pages)
