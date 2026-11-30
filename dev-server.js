@@ -10,11 +10,12 @@ import { POST } from "./api/chat.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = process.cwd();
-const PUBLIC_FILES = new Set(["/index.html", "/style.css", "/app.js"]);
+const PUBLIC_FILES = new Set(["/index.html", "/style.css", "/app.js", "/favicon.svg"]);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
 };
 
 const server = http.createServer(async (req, res) => {
