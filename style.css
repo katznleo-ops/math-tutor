@@ -148,17 +148,16 @@ button:disabled {
   color: #fff;
 }
 
-/* Dropdown */
-select {
-  width: 100%;
+/* Text Area */
+.text.area {
+  width: 300px;
+  height: 100px;
+  border: 3px solid #cccccc;
+  padding: 8px;
   font-family: inherit;
-  font-size: 1rem;
-  padding: 12px 16px;
-  border-radius: 14px;
-  border: 2px solid var(--border);
-  background-color: #fff;
-  color: var(--text);
-  cursor: pointer;
+  font-size: 12px;
+  background-color: #ffffff;
+  box-sizing: border-box; /* ensures padding doesn't affect width */
 }
 
 select:focus {
@@ -187,6 +186,7 @@ select:focus {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
 
 /* Screen transitions */
 .card {
