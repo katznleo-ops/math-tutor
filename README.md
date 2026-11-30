@@ -1,6 +1,6 @@
 # Higher Math
 
-A math tutoring site. Students pick their grade, course and the part of the course they're on, then chat with an AI tutor (Claude) about their problems.
+A math tutoring site. Students pick their grade, course and the part of the course they're on, then chat with an AI tutor (Google Gemini) about their problems.
 
 ## Files
 
@@ -10,11 +10,11 @@ A math tutoring site. Students pick their grade, course and the part of the cour
 
 ## Run it on your computer
 
-You need Node.js 18 or newer and an Anthropic API key (from console.anthropic.com).
+You need Node.js 18 or newer and a Gemini API key (from aistudio.google.com).
 
 ```bash
 npm install
-ANTHROPIC_API_KEY=your-key npm run dev
+GEMINI_API_KEY=your-key npm run dev
 ```
 
 Then open http://localhost:3000.
@@ -22,7 +22,7 @@ Then open http://localhost:3000.
 ## Put it online (Vercel)
 
 1. Import this GitHub repo as a new project on vercel.com. No build settings needed.
-2. In the project's Settings → Environment Variables, add `ANTHROPIC_API_KEY` with your key.
+2. In the project's Settings → Environment Variables, add `GEMINI_API_KEY` with your key. Optional: add `GEMINI_MODEL` to use a different Gemini model (the default is `gemini-3.8-flash`).
 3. Deploy. The chat works at your Vercel URL.
 
 Opening `index.html` straight from your files (or GitHub Pages) shows the whole site, but the chat can't answer there, because the AI part needs the server function.

@@ -1,5 +1,5 @@
 // Run the site on your own computer: npm install, then
-//   ANTHROPIC_API_KEY=your-key npm run dev
+//   GEMINI_API_KEY=your-key npm run dev
 // and open http://localhost:3000
 
 import http from "node:http";

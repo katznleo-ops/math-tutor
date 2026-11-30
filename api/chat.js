@@ -1,15 +1,23 @@
-// Serverless function that talks to Claude for the Higher Math chat.
-// Deployed on Vercel, it is served at /api/chat. It needs the
-// ANTHROPIC_API_KEY environment variable to be set.
+// Serverless function that talks to Google Gemini for the Higher Math chat.
+// On Vercel it is served at /api/chat. It needs the GEMINI_API_KEY
+// environment variable (GOOGLE_API_KEY also works).
 
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 
-const client = new Anthropic();
+const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
-const MODEL = "claude-opus-5-5";
 const MAX_MESSAGES = 40; // longest conversation we accept
 const MAX_MESSAGE_CHARS = 4000; // longest single message
 const MAX_PROFILE_CHARS = 200; // grade / course / topic
+
+const ai = API_KEY
+  ? new GoogleGenAI({
+      apiKey: API_KEY,
+      // Only used for local testing against a fake server
+      ...(process.env.GEMINI_BASE_URL && { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } }),
+    })
+  : null;
 
 const TUTOR_PROMPT = `You are the tutor inside Higher Math, a math help website for middle school, high school and college students.
 
@@ -26,30 +34,30 @@ Formatting: the chat shows plain text only. Do not use Markdown (no **, #, or ta
 Stay on math and studying. If the student asks about something unrelated, steer them back to math in a friendly way.`;
 
 const HINTS_ONLY_NOTE =
-  "Hints-only mode is on: give the student hints, guiding questions and the next step to try, but do not give the full solution or the final answer unless they have already found it themselves.";
+  "Hints-only mode is ON: give the student hints, guiding questions and the next step to try, but do not give the full solution or the final answer unless they have already found it themselves.";
 
 function cleanText(value, maxChars) {
   return typeof value === "string" ? value.trim().slice(0, maxChars) : "";
 }
 
-// Make sure the browser sent a sensible conversation before passing it on
-function cleanMessages(messages) {
+// Turn the browser's conversation into Gemini's format, checking it on the way
+function toGeminiContents(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return null;
 
   const cleaned = messages.slice(-MAX_MESSAGES).map((message) => ({
-    role: message?.role === "assistant" ? "assistant" : "user",
-    content: cleanText(message?.content, MAX_MESSAGE_CHARS),
+    role: message?.role === "assistant" ? "model" : "user",
+    text: cleanText(message?.content, MAX_MESSAGE_CHARS),
   }));
 
-  // Claude needs the conversation to start with the student and end with the student
+  // The conversation has to start and end with the student
   while (cleaned.length && cleaned[0].role !== "user") cleaned.shift();
   if (!cleaned.length || cleaned.at(-1).role !== "user") return null;
-  if (cleaned.some((message) => message.content === "")) return null;
+  if (cleaned.some((message) => message.text === "")) return null;
 
-  return cleaned;
+  return cleaned.map(({ role, text }) => ({ role, parts: [{ text }] }));
 }
 
-function buildSystemPrompt(profile) {
+function buildSystemPrompt(profile, hintsOnly) {
   const grade = cleanText(profile?.grade, MAX_PROFILE_CHARS) || "not given";
   const course = cleanText(profile?.course, MAX_PROFILE_CHARS) || "not given";
   const unit = cleanText(profile?.unit, MAX_PROFILE_CHARS) || "not given";
@@ -61,7 +69,7 @@ About this student (they filled this in themselves):
 - Course: ${course}
 - Part of the course they're on: ${unit}
 
-The website has already greeted the student and told them what you can help with, so jump straight into helping.`;
+The website has already greeted the student and told them what you can help with, so jump straight into helping.${hintsOnly ? "\n\n" + HINTS_ONLY_NOTE : ""}`;
 }
 
 function errorResponse(status, message) {
@@ -69,8 +77,8 @@ function errorResponse(status, message) {
 }
 
 export async function POST(request) {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return errorResponse(500, "The server is missing its ANTHROPIC_API_KEY.");
+  if (!ai) {
+    return errorResponse(500, "The server is missing its GEMINI_API_KEY.");
   }
 
   let body;
@@ -80,31 +88,10 @@ export async function POST(request) {
     return errorResponse(400, "Request body must be JSON.");
   }
 
-  const messages = cleanMessages(body?.messages);
-  if (!messages) {
+  const contents = toGeminiContents(body?.messages);
+  if (!contents) {
     return errorResponse(400, "The conversation must end with a message from the student.");
   }
-
-  // Hints-only is a mid-conversation system note, so turning it on or off
-  // doesn't change the cached start of the conversation.
-  if (body?.hintsOnly === true) {
-    messages.push({ role: "system", content: HINTS_ONLY_NOTE });
-  }
-
-  const stream = client.beta.messages.stream(
-    {
-      model: MODEL,
-      max_tokens: 16000,
-      output_config: { effort: "medium" },
-      // If Claude Opus 5.5 declines a message, the API retries it on a fallback model
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      cache_control: { type: "ephemeral" },
-      system: buildSystemPrompt(body?.profile),
-      messages,
-    },
-    { signal: request.signal }
-  );
 
   const encoder = new TextEncoder();
 
@@ -112,41 +99,47 @@ export async function POST(request) {
   const textStream = new ReadableStream({
     async start(controller) {
       let sentText = false;
+      let finishReason = null;
+
       try {
-        for await (const event of stream) {
-          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        const response = await ai.models.generateContentStream({
+          model: MODEL,
+          contents,
+          config: {
+            systemInstruction: buildSystemPrompt(body?.profile, body?.hintsOnly === true),
+            maxOutputTokens: 8192,
+            abortSignal: request.signal,
+          },
+        });
+
+        for await (const chunk of response) {
+          if (chunk.text) {
             sentText = true;
-            controller.enqueue(encoder.encode(event.delta.text));
+            controller.enqueue(encoder.encode(chunk.text));
           }
+          finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
         }
 
-        const finalMessage = await stream.finalMessage();
-        if (finalMessage.stop_reason === "refusal") {
-          controller.enqueue(
-            encoder.encode(
-              (sentText ? "\n\n" : "") +
-                "Sorry, I can't help with that one. Let's get back to your math. What are you working on?"
-            )
-          );
-        } else if (finalMessage.stop_reason === "max_tokens") {
+        if (finishReason === "MAX_TOKENS") {
           controller.enqueue(encoder.encode("\n\n(That reply got cut off. Ask me to keep going.)"));
+        } else if (!sentText) {
+          // Usually a safety block: Gemini stopped without writing anything
+          controller.enqueue(
+            encoder.encode("Sorry, I can't help with that one. Let's get back to your math. What are you working on?")
+          );
         }
       } catch (error) {
         if (!request.signal?.aborted) {
           logError(error);
           controller.enqueue(
             encoder.encode(
-              (sentText ? "\n\n" : "") +
-                "Sorry, something went wrong on my end. Please try sending that again."
+              (sentText ? "\n\n" : "") + "Sorry, something went wrong on my end. Please try sending that again."
             )
           );
         }
       } finally {
         controller.close();
       }
-    },
-    cancel() {
-      stream.abort();
     },
   });
 
@@ -159,12 +152,14 @@ export async function POST(request) {
 }
 
 function logError(error) {
-  if (error instanceof Anthropic.AuthenticationError) {
-    console.error("Anthropic API key was rejected. Check ANTHROPIC_API_KEY.");
-  } else if (error instanceof Anthropic.RateLimitError) {
-    console.error("Rate limited by the Anthropic API.");
-  } else if (error instanceof Anthropic.APIError) {
-    console.error(`Anthropic API error ${error.status}:`, error.message);
+  if (error instanceof ApiError) {
+    if (error.status === 400 || error.status === 401 || error.status === 403) {
+      console.error(`Gemini rejected the request (${error.status}). Check GEMINI_API_KEY and GEMINI_MODEL.`, error.message);
+    } else if (error.status === 429) {
+      console.error("Gemini rate limit or quota reached.", error.message);
+    } else {
+      console.error(`Gemini API error ${error.status}:`, error.message);
+    }
   } else {
     console.error("Chat stream failed:", error);
   }
