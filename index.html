@@ -68,8 +68,42 @@
       <textarea id="courseText" class="text-area" placeholder="Type in the part of the course you are currently on..."></textarea>
       <div class="nav">
         <button id="unitBack" class="secondary">Back</button>
-        <button id="unitNext" class="primary" disabled>Next</button>
+        <button id="unitNext" class="primary" disabled>Start chatting</button>
       </div>
+    </section>
+
+    <!-- Chat with the tutor -->
+    <section id="chatStep" class="screen chat-screen hidden">
+      <header class="chat-header">
+        <div class="chat-heading">
+          <h2 id="chatTitle">Higher Math Tutor</h2>
+          <div id="topicTags" class="topic-tags"></div>
+        </div>
+        <div class="chat-actions">
+          <label class="toggle" title="Get nudges in the right direction instead of full solutions">
+            <input type="checkbox" id="hintsToggle">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-label">Hints only</span>
+          </label>
+          <button id="newChatButton" class="small-button">New chat</button>
+          <button id="changeTopicButton" class="small-button">Change topic</button>
+        </div>
+      </header>
+
+      <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+
+      <div id="chatSuggestions" class="chat-suggestions">
+        <button class="suggestion" data-prompt="Can you explain the main idea of this topic in simple terms?">Explain this topic</button>
+        <button class="suggestion" data-prompt="Give me a practice problem on this topic. Don't show the answer until I try it.">Give me a practice problem</button>
+        <button class="suggestion" data-prompt="I'm stuck on a problem. Here it is: ">I'm stuck on a problem</button>
+        <button class="suggestion" data-prompt="Can you check my work? Here's what I did: ">Check my work</button>
+      </div>
+
+      <form id="chatForm" class="chat-form">
+        <textarea id="chatInput" rows="1" placeholder="Ask a question..."></textarea>
+        <button id="sendButton" type="submit" class="primary" disabled>Send</button>
+      </form>
+      <p class="chat-footnote">Enter to send, Shift + Enter for a new line</p>
     </section>
 
   </main>
