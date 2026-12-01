@@ -45,6 +45,7 @@ const chatSuggestions = document.getElementById("chatSuggestions");
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const sendButton = document.getElementById("sendButton");
+const usageNote = document.getElementById("usageNote");
 
 // What the user has picked so far
 const answers = {
@@ -193,6 +194,119 @@ function getProfile() {
 const VERCEL_SITE = "https://math-tutor-tau-woad.vercel.app";
 const runsOwnServer = location.protocol.startsWith("http") && !location.hostname.endsWith("github.io");
 const CHAT_URL = runsOwnServer ? "/api/chat" : VERCEL_SITE + "/api/chat";
+
+// ---------- Daily request limit ----------
+
+// A random ID for this browser, sent with every request so the server can
+// count requests per device (100 a day). Kept in localStorage.
+function getDeviceId() {
+  const key = "higherMath.deviceId";
+  try {
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return "tmp-" + Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+}
+
+const DEVICE_ID = getDeviceId();
+const USAGE_KEY = "higherMath.usage";
+
+// Last thing the server told us: { remaining, limit, resetsAt }
+let usage = loadUsage();
+
+function loadUsage() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
+    if (saved && new Date(saved.resetsAt) > new Date()) return saved;
+  } catch {
+    // ignore broken or blocked storage
+  }
+  return null;
+}
+
+function limitReached() {
+  return Boolean(usage && usage.remaining <= 0 && new Date(usage.resetsAt) > new Date());
+}
+
+function resetTimeText() {
+  return new Date(usage.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// Show "87 of 100 requests left today" and lock the chat at 0
+function renderUsage() {
+  if (usage && new Date(usage.resetsAt) <= new Date()) usage = null; // a new day started
+
+  if (!usage) {
+    usageNote.textContent = "";
+  } else if (limitReached()) {
+    usageNote.textContent = `Daily limit reached. More requests at ${resetTimeText()}.`;
+  } else {
+    usageNote.textContent = `${usage.remaining} of ${usage.limit} requests left today`;
+  }
+  usageNote.classList.toggle("low", Boolean(usage) && usage.remaining <= 10);
+
+  const locked = limitReached();
+  chatInput.disabled = locked;
+  chatInput.placeholder = locked ? "You've used today's requests. Come back tomorrow!" : "Ask a question...";
+  chatSuggestions.querySelectorAll(".suggestion").forEach((button) => (button.disabled = locked));
+  updateSendButton();
+}
+
+function saveUsage(next) {
+  usage = next;
+  try {
+    localStorage.setItem(USAGE_KEY, JSON.stringify(usage));
+  } catch {
+    // not critical
+  }
+  renderUsage();
+}
+
+// Read the "requests left" numbers the server sends back with every answer
+function readUsageHeaders(response) {
+  const remaining = response.headers.get("X-Requests-Remaining");
+  const limit = response.headers.get("X-Requests-Limit");
+  const resetsAt = response.headers.get("X-Requests-Reset");
+  if (remaining !== null && limit !== null && resetsAt) {
+    saveUsage({ remaining: Number(remaining), limit: Number(limit), resetsAt });
+  }
+}
+
+class LimitReachedError extends Error {}
+
+// fetch() to the chat server, with the device ID and limit handling built in
+async function callChatServer(body, signal) {
+  const response = await fetch(CHAT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Device-Id": DEVICE_ID },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  readUsageHeaders(response);
+
+  if (response.status === 429) {
+    const info = await response.json().catch(() => ({}));
+    saveUsage({
+      remaining: 0,
+      limit: info.limit || usage?.limit || 100,
+      resetsAt: info.resetsAt || new Date(Date.now() + 86400000).toISOString(),
+    });
+    throw new LimitReachedError(info.error || "Daily limit reached");
+  }
+
+  return response;
+}
+
+function limitMessage() {
+  return `You've used all ${usage.limit} of today's requests on this device. ` +
+    `You can keep reading your chats, and you'll get more at ${resetTimeText()}.`;
+}
 
 let currentChat = null; // { id, profile, topic, messages, updatedAt }
 let isWaiting = false;
@@ -363,7 +477,7 @@ function stopActiveRequest() {
 }
 
 function updateSendButton() {
-  sendButton.disabled = isWaiting || chatInput.value.trim() === "";
+  sendButton.disabled = isWaiting || limitReached() || chatInput.value.trim() === "";
 }
 
 // Grow the message box with what's typed (up to the max height in style.css)
@@ -388,16 +502,10 @@ async function requestReply() {
   let reply = "";
 
   try {
-    const response = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: chat.messages,
-        profile: chat.profile,
-        hintsOnly: hintsToggle.checked,
-      }),
-      signal: controller.signal,
-    });
+    const response = await callChatServer(
+      { messages: chat.messages, profile: chat.profile, hintsOnly: hintsToggle.checked },
+      controller.signal
+    );
 
     if (!response.ok || !response.body) {
       throw new Error("Server answered with status " + response.status);
@@ -425,11 +533,17 @@ async function requestReply() {
       const text = fallbackWelcome(chat.profile);
       bubble.textContent = text;
       chat.messages.push({ role: "assistant", content: text });
+      if (error instanceof LimitReachedError) addMessage("error", limitMessage());
     } else {
       // Drop the unanswered question so the conversation stays valid
       chat.messages.pop();
       bubble.parentElement.remove();
-      addMessage("error", "Sorry, I couldn't reach the tutor just now. Check your connection and try again.");
+      addMessage(
+        "error",
+        error instanceof LimitReachedError
+          ? limitMessage()
+          : "Sorry, I couldn't reach the tutor just now. Check your connection and try again."
+      );
     }
   } finally {
     if (activeRequest === controller) {
@@ -443,11 +557,8 @@ async function requestReply() {
 // Ask the AI for a 2-4 word label for what the student said they're working on
 async function requestTopicLabel(chat) {
   try {
-    const response = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ task: "topic", profile: chat.profile }),
-    });
+    if (limitReached()) return;
+    const response = await callChatServer({ task: "topic", profile: chat.profile });
     if (!response.ok) return;
     const { topic } = await response.json();
     if (typeof topic !== "string" || !topic.trim()) return;
@@ -463,13 +574,13 @@ async function requestTopicLabel(chat) {
     if (savedChats.includes(chat)) storeChats();
     else renderChatList();
   } catch (error) {
-    console.error("Couldn't get a topic label:", error);
+    if (!(error instanceof LimitReachedError)) console.error("Couldn't get a topic label:", error);
   }
 }
 
 function sendMessage(text) {
   text = text.trim();
-  if (!text || isWaiting || !currentChat) return;
+  if (!text || isWaiting || !currentChat || limitReached()) return;
 
   chatSuggestions.classList.add("hidden");
   addMessage("user", text);
@@ -502,8 +613,20 @@ function openChat(chat) {
   renderChatList();
   showChatScreen();
 
-  // A chat that never got its welcome (for example, closed too early) gets one now
-  if (chat.messages.length === 0) requestReply();
+  renderUsage();
+
+  // A chat that never got its welcome (for example, closed too early) gets one now.
+  // At the daily limit, greet without the AI and explain.
+  if (chat.messages.length === 0) {
+    if (limitReached()) {
+      const text = fallbackWelcome(chat.profile);
+      chat.messages.push({ role: "assistant", content: text });
+      addMessage("ai", text);
+      addMessage("error", limitMessage());
+    } else {
+      requestReply();
+    }
+  }
 }
 
 function startNewChat(profile, topic) {
@@ -581,6 +704,7 @@ savedChatsButton.addEventListener("click", () => {
 });
 
 renderChatList();
+renderUsage();
 
 // ---------- Navigation ----------
 

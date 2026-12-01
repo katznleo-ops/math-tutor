@@ -812,3 +812,34 @@ button:disabled {
     animation: none;
   }
 }
+
+/* ---------- Daily request limit ---------- */
+
+.chat-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chat-footer .chat-footnote {
+  margin-top: 0;
+  margin-left: auto;
+}
+
+.usage-note.low {
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.chat-form textarea:disabled {
+  background-color: var(--lavender-light);
+  cursor: not-allowed;
+}
+
+.suggestion:disabled {
+  opacity: 0.5;
+}

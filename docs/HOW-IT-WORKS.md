@@ -11,7 +11,7 @@ Higher Math has two halves:
 | Half | Files | Runs where |
 |---|---|---|
 | **Front end** (what you see and click) | `index.html`, `style.css`, `app.js`, `favicon.svg` | In the student's browser |
-| **Back end** (talks to the AI) | `api/chat.js` | On Vercel's servers |
+| **Back end** (talks to the AI) | `api/chat.js`, `lib/rate-limit.js` | On Vercel's servers |
 
 The front end can't talk to Gemini directly. If it did, your API key would sit in `app.js` where anyone could copy it. So the browser sends messages to **your** server function (`/api/chat`), the server adds the secret key and asks Gemini, then sends the answer back.
 
@@ -619,6 +619,31 @@ Browsers block a page on one site (`katznleo-ops.github.io`) from reading respon
 
 ---
 
+## 5b. `lib/rate-limit.js`: 100 requests per device per day
+
+[lib/rate-limit.js](../lib/rate-limit.js)
+
+Every AI call costs money, so each device gets **100 requests a day** (the welcome message, the topic label, and every reply each count as one). Counts reset at midnight UTC.
+
+**How a "device" is recognized:** `app.js` creates a random ID the first time the site opens (`crypto.randomUUID()`), keeps it in `localStorage` as `higherMath.deviceId`, and sends it with every request in an `X-Device-Id` header. If a request has no valid ID, the server counts by IP address instead.
+
+**Where counts live:** Vercel functions forget everything between requests, and several copies can run at once, so the count needs a database. With **Upstash Redis** connected to the Vercel project, each request runs `INCR ratelimit:<day>:device:<id>` (add one and return the new total) plus `EXPIRE` (delete the key after 2 days). Without Redis, counts are kept in the function's memory, which is a rough fallback that resets whenever Vercel starts a fresh copy.
+
+| Function | Does |
+|---|---|
+| `clientKey(request)` | picks the device ID (or the IP address) to count by |
+| `addOne(key)` | adds one to the count in Redis (or memory) and returns the new total |
+| `useRequest(request)` | counts one request and returns `{ allowed, used, remaining, limit, resetsAt }`. If Redis itself fails, it **allows** the request so a database hiccup doesn't break the chat. |
+| `usageHeaders(usage)` | the `X-Requests-Limit` / `X-Requests-Remaining` / `X-Requests-Reset` headers sent back with each answer |
+
+**In `api/chat.js`**, `useRequest` runs only after the request has been checked and right before Gemini is called, so broken requests don't count. Over the limit, the server answers **429 Too Many Requests** with `{ error, limit, resetsAt }`. The CORS headers allow the `X-Device-Id` header in and expose the `X-Requests-*` headers to the GitHub Pages copy.
+
+**In `app.js`** (the "Daily request limit" section): `callChatServer()` wraps `fetch`, adds the device ID, reads the `X-Requests-*` headers after every answer, and turns a 429 into a `LimitReachedError`. `renderUsage()` shows "87 of 100 requests left today" under the text box (pink at 10 or fewer) and, at 0, disables the text box, Send and the suggestion buttons and says when more requests arrive (in the student's own time zone). The last known numbers are kept in `localStorage` (`higherMath.usage`), so the lock survives a reload. New chats opened while locked get the plain welcome without spending a request.
+
+**Honest limits of "per device":** clearing site data or using a private window makes a new device ID, so a determined person can get around it. It stops normal overuse and runaway costs, not a dedicated attacker. Change the number with the `DAILY_REQUEST_LIMIT` variable on Vercel.
+
+---
+
 ## 6. `dev-server.js`: running it on your computer
 
 [dev-server.js](../dev-server.js)
@@ -680,4 +705,5 @@ then open http://localhost:3000. It handles chat messages only, not the `/api/ch
 | Keep more or fewer saved chats | `MAX_SAVED_CHATS` in `app.js` |
 | Make replies longer or shorter | the "Keep replies short" line in `TUTOR_PROMPT`, and `maxOutputTokens` |
 | Allow another website to use the chat | `ALLOWED_ORIGINS` in `api/chat.js` |
+| Change the daily request limit | the `DAILY_REQUEST_LIMIT` variable on Vercel (default 100) |
 | Change the Vercel address the GitHub Pages copy uses | `VERCEL_SITE` in `app.js` |

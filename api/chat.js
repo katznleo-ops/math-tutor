@@ -3,6 +3,7 @@
 // environment variable (GOOGLE_API_KEY also works).
 
 import { ApiError, GoogleGenAI } from "@google/genai";
+import { useRequest, usageHeaders } from "../lib/rate-limit.js";
 
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
@@ -208,7 +209,8 @@ function corsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-Device-Id",
+    "Access-Control-Expose-Headers": "X-Requests-Limit, X-Requests-Remaining, X-Requests-Reset",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -219,8 +221,19 @@ export function OPTIONS(request) {
   return new Response(null, { status: 204, headers: corsHeaders(request) });
 }
 
-function errorResponse(status, message, request) {
-  return Response.json({ error: message }, { status, headers: corsHeaders(request) });
+function errorResponse(status, message, request, extra = {}, headers = {}) {
+  return Response.json({ error: message, ...extra }, { status, headers: { ...corsHeaders(request), ...headers } });
+}
+
+// Sent when a device has used up its requests for the day
+function limitReachedResponse(usage, request) {
+  return errorResponse(
+    429,
+    `You've used all ${usage.limit} requests for today.`,
+    request,
+    { limit: usage.limit, resetsAt: usage.resetsAt },
+    usageHeaders(usage)
+  );
 }
 
 // Turn the student's description of where they are in the course into a short label
@@ -260,10 +273,13 @@ export async function POST(request) {
   }
 
   if (body?.task === "topic") {
+    const usage = await useRequest(request);
+    if (!usage.allowed) return limitReachedResponse(usage, request);
+
     try {
       const topic = await summarizeTopic(body?.profile, request.signal);
       if (!topic) return errorResponse(400, "Nothing to summarize.", request);
-      return Response.json({ topic }, { headers: corsHeaders(request) });
+      return Response.json({ topic }, { headers: { ...corsHeaders(request), ...usageHeaders(usage) } });
     } catch (error) {
       logError(error);
       return errorResponse(502, "Couldn't summarize the topic.", request);
@@ -274,6 +290,10 @@ export async function POST(request) {
   if (!contents) {
     return errorResponse(400, "The conversation must end with a message from the student.", request);
   }
+
+  // Count this request toward the device's daily limit
+  const usage = await useRequest(request);
+  if (!usage.allowed) return limitReachedResponse(usage, request);
 
   const encoder = new TextEncoder();
 
@@ -327,6 +347,7 @@ export async function POST(request) {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
       ...corsHeaders(request),
+      ...usageHeaders(usage),
     },
   });
 }
