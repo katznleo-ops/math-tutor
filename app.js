@@ -47,11 +47,13 @@ const chatInput = document.getElementById("chatInput");
 const sendButton = document.getElementById("sendButton");
 const usageNote = document.getElementById("usageNote");
 
-//New chat pop up
+// New chat pop-up (opened by the purple "+ New chat" button)
 const newChatDialog = document.getElementById("newChatDialog");
-const newChatGrade = document.getElementById("newChatGrade");
 const newChatCourse = document.getElementById("newChatCourse");
 const newChatUnit = document.getElementById("newChatUnit");
+const newChatSteps = newChatDialog.querySelectorAll("[data-new-chat-step]");
+const newChatToUnitButton = newChatDialog.querySelector('[data-new-chat-step="course"] [data-next-step="unit"]');
+const createNewChatButton = newChatDialog.querySelector("[data-create-new-chat]");
 
 // What the user has picked so far
 const answers = {
@@ -698,7 +700,93 @@ function newChatSameTopic() {
 }
 
 newChatButton.addEventListener("click", newChatSameTopic);
-sidebarNewChatButton.addEventListener("click", newChatSameTopic);
+sidebarNewChatButton.addEventListener("click", openNewChatDialog);
+
+// ---------- New chat pop-up ----------
+// The purple "+ New chat" button asks the setup questions again in a small
+// pop-up on top of the chat: a welcome, then course, then part of the course.
+// The grade carries over from the current chat.
+
+// Fill the course dropdown from the course buttons in step 2, so there's
+// only one list of courses to keep up to date
+function fillCourseDropdown() {
+  const placeholder = new Option("Choose your course", "");
+  placeholder.disabled = true;
+  newChatCourse.replaceChildren(placeholder);
+
+  courseOptions.querySelectorAll(".option").forEach((button) => {
+    const name = button.textContent.trim();
+    newChatCourse.append(new Option(name, name));
+  });
+}
+
+function showNewChatStep(name) {
+  newChatSteps.forEach((step) => {
+    const isThisStep = step.dataset.newChatStep === name;
+    step.hidden = !isThisStep;
+    step.classList.toggle("dialog-step-enter", isThisStep);
+  });
+
+  // Put the cursor where the student needs to answer
+  if (name === "course") newChatCourse.focus();
+  if (name === "unit") newChatUnit.focus();
+}
+
+function updateNewChatButtons() {
+  newChatToUnitButton.disabled = newChatCourse.value === "";
+  createNewChatButton.disabled = newChatUnit.value.trim() === "";
+}
+
+function openNewChatDialog() {
+  chatSidebar.classList.remove("open"); // close the phone drawer underneath
+
+  fillCourseDropdown();
+  newChatCourse.value = currentChat ? currentChat.profile.course : ""; // start on the current course
+  if (newChatCourse.selectedIndex < 0) newChatCourse.value = "";
+  newChatUnit.value = "";
+
+  updateNewChatButtons();
+  showNewChatStep("welcome");
+  newChatDialog.showModal();
+}
+
+function createChatFromDialog() {
+  const unit = newChatUnit.value.trim();
+  if (!newChatCourse.value || !unit) return;
+
+  const profile = {
+    grade: currentChat ? currentChat.profile.grade : getProfile().grade,
+    course: newChatCourse.value,
+    unit,
+  };
+
+  newChatDialog.close();
+  startNewChat(profile); // no topic given, so the AI writes a short label for it
+}
+
+// Continue / Next / Back buttons move between the pop-up's steps
+newChatDialog.querySelectorAll("[data-next-step]").forEach((button) => {
+  button.addEventListener("click", () => showNewChatStep(button.dataset.nextStep));
+});
+
+newChatDialog.querySelector("[data-cancel-new-chat]").addEventListener("click", () => newChatDialog.close());
+createNewChatButton.addEventListener("click", createChatFromDialog);
+
+newChatCourse.addEventListener("change", updateNewChatButtons);
+newChatUnit.addEventListener("input", updateNewChatButtons);
+
+// Enter in the text box starts the chat (Shift + Enter for a new line)
+newChatUnit.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    createChatFromDialog();
+  }
+});
+
+// Clicking the dimmed area outside the pop-up closes it (Esc already does)
+newChatDialog.addEventListener("click", (event) => {
+  if (event.target === newChatDialog) newChatDialog.close();
+});
 
 changeTopicButton.addEventListener("click", () => {
   stopActiveRequest();
