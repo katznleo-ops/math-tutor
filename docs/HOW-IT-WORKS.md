@@ -417,6 +417,8 @@ using `createElement`, `className` and `append`, then scrolls to the bottom. It 
 
 > **Safety note:** text goes in with `textContent`, never `innerHTML`. `textContent` shows text *as text*. If someone typed `<script>…</script>`, it would just appear as those characters, not run. `innerHTML` is only used in `showTyping` for a fixed, hard-coded snippet.
 
+**`renderRichText(element, text)`** draws the tutor's replies. It builds the bubble from text pieces (never `innerHTML`, so a reply can't inject HTML), turns `**bold**` and `## heading` lines into `<strong>`, merges the text pieces back together with `normalize()`, then calls KaTeX's `renderMathInElement` to turn `\\( … \\)`, `\\[ … \\]`, `$ … $` and `$$ … $$` into drawn math. KaTeX is loaded from a CDN in `index.html` with integrity hashes; if it fails to load, replies still show as plain text. While a reply streams in, it's re-rendered at most once per screen refresh (`requestAnimationFrame`). Students' own messages are never rendered, so they show exactly as typed.
+
 **`makeTag`, `renderTags`** build the three pills (grade, course, pink topic). The pink one gets `id="topicTag"` so it can be updated later, and its tooltip (`title`) shows the student's full original description.
 
 **`quickTopic(unit)`** ([line 241](../app.js#L241)) is the placeholder label shown for the second or two before the AI's summary arrives: the first 4 words + "…". `split(/\s+/)` splits on any whitespace, and `slice(0, 4)` takes the first four.
@@ -542,7 +544,7 @@ This file runs on **Vercel**, not in the browser. Vercel turns every file in the
 
 [api/chat.js:31-46](../api/chat.js#L31-L46) and [`buildSystemPrompt`](../api/chat.js#L75-L88)
 
-`TUTOR_PROMPT` is the tutor's job description: teach step by step, ask what the student tried, match their grade, keep it short, plain-text math only (the chat can't display LaTeX or Markdown), stay on math. **This is the main thing to edit to change how the tutor behaves.**
+`TUTOR_PROMPT` is the tutor's job description: teach step by step, ask what the student tried, match their grade, keep it short, math written in LaTeX (\\( \\) inline, \\[ \\] for equations on their own line) so the page can draw it, stay on math. **This is the main thing to edit to change how the tutor behaves.**
 
 `buildSystemPrompt` adds the student's grade, course and unit, the rule for the welcome message, and, when the switch is on, `HINTS_ONLY_NOTE`. The text between backticks (`` `...${x}...` ``) is a *template string*: `${x}` drops a value into the text.
 

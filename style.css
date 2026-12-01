@@ -984,3 +984,27 @@ button:disabled {
 .chat-form textarea {
   overflow-y: hidden;
 }
+
+/* ---------- Math in the tutor's replies (KaTeX) ---------- */
+
+.bubble .katex {
+  font-size: 1.1em;
+}
+
+/* Equations on their own line: centered, and scroll sideways if too wide */
+.bubble .katex-display {
+  margin: 10px 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.bubble strong {
+  font-weight: 700;
+}
+
+/* LaTeX the AI got wrong is shown as-is instead of breaking the message */
+.bubble .katex-error {
+  color: inherit !important;
+  font-family: inherit;
+}

@@ -324,6 +324,48 @@ function scrollToBottom() {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
+// ---------- Rendering the tutor's replies ----------
+// Replies can contain LaTeX math (drawn by KaTeX, loaded in index.html)
+// and **bold**. Everything is added as text nodes, never as HTML, so a reply
+// can't inject anything into the page.
+
+const MATH_DELIMITERS = [
+  { left: "$$", right: "$$", display: true },
+  { left: "\\[", right: "\\]", display: true },
+  { left: "\\(", right: "\\)", display: false },
+  { left: "$", right: "$", display: false },
+];
+
+function renderRichText(element, text) {
+  // A display equation is its own block, so drop the line breaks around it
+  // (otherwise white-space: pre-wrap would show extra blank lines)
+  text = text.replace(/\n*(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])\n*/g, "$1");
+
+  element.replaceChildren();
+  let last = 0;
+
+  // **bold** and "## heading" lines both become <strong>
+  for (const match of text.matchAll(/\*\*([^*\n]+)\*\*|^#{1,6}[ \t]+(.+)$/gm)) {
+    element.append(text.slice(last, match.index));
+    const strong = document.createElement("strong");
+    strong.textContent = match[1] ?? match[2];
+    element.append(strong);
+    last = match.index + match[0].length;
+  }
+  element.append(text.slice(last));
+
+  // Merge neighbouring text pieces so math split across them is found
+  element.normalize();
+
+  if (typeof window.renderMathInElement === "function") {
+    try {
+      window.renderMathInElement(element, { delimiters: MATH_DELIMITERS, throwOnError: false });
+    } catch (error) {
+      console.error("Math rendering failed:", error);
+    }
+  }
+}
+
 function addMessage(role, text) {
   const message = document.createElement("div");
   message.className = "message " + role;
@@ -334,7 +376,8 @@ function addMessage(role, text) {
 
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = text;
+  if (role === "ai") renderRichText(bubble, text);
+  else bubble.textContent = text; // the student's own messages stay exactly as typed
 
   if (role === "error") {
     message.classList.add("ai");
@@ -528,13 +571,22 @@ async function requestReply() {
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    let frame = 0; // re-render at most once per screen refresh while streaming
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       reply += decoder.decode(value, { stream: true });
-      bubble.textContent = reply;
-      scrollToBottom();
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          renderRichText(bubble, reply);
+          scrollToBottom();
+        });
+      }
     }
+    cancelAnimationFrame(frame);
+    renderRichText(bubble, reply);
+    scrollToBottom();
 
     if (!reply.trim()) throw new Error("Empty reply");
     chat.messages.push({ role: "assistant", content: reply });
