@@ -638,6 +638,14 @@ function startNewChat(profile, topic) {
     updatedAt: Date.now(),
   };
 
+  currentChat = chat;
+  savedChats.unshift(chat);
+  storeChats(); // persist it and render it in the sidebar
+  openChat(chat);
+
+  if (!topic) requestTopicLabel(chat);
+}
+
   openChat(chat);
   if (!topic) requestTopicLabel(chat);
 }
