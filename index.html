@@ -133,7 +133,37 @@
     </section>
 
   </main>
+<dialog id="newChatDialog" class="new-chat-dialog">
+  <section data-new-chat-step="welcome">
+    <h2>Start a new chat</h2>
+    <p>Let’s set up this chat so your tutor knows your course and what you’re working on.</p>
+    <div class="nav">
+      <button type="button" class="secondary" data-cancel-new-chat>Cancel</button>
+      <button type="button" class="primary" data-next-step="course">Continue</button>
+    </div>
+  </section>
 
+  <section data-new-chat-step="course" hidden>
+    <p class="step-count">Step 1 of 2</p>
+    <h2>What course are you in?</h2>
+    <select id="newChatCourse" required></select>
+    <div class="nav">
+      <button type="button" class="secondary" data-next-step="welcome">Back</button>
+      <button type="button" class="primary" data-next-step="unit">Next</button>
+    </div>
+  </section>
+
+  <section data-new-chat-step="unit" hidden>
+    <p class="step-count">Step 2 of 2</p>
+    <h2>What part of the course are you on?</h2>
+    <textarea id="newChatUnit" class="text-area" required
+      placeholder="Type the unit or topic you’re working on…"></textarea>
+    <div class="nav">
+      <button type="button" class="secondary" data-next-step="course">Back</button>
+      <button type="button" class="primary" data-create-new-chat>Start chat</button>
+    </div>
+  </section>
+</dialog>
   <script src="app.js"></script>
 </body>
 </html>
