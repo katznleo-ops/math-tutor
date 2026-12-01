@@ -646,10 +646,6 @@ function startNewChat(profile, topic) {
   if (!topic) requestTopicLabel(chat);
 }
 
-  openChat(chat);
-  if (!topic) requestTopicLabel(chat);
-}
-
 // Coming from the three question steps
 function startChatFromSteps() {
   startNewChat(getProfile());
