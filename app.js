@@ -492,7 +492,14 @@ function updateSendButton() {
 function resizeInput() {
   chatInput.style.height = "auto";
   if (chatInput.offsetParent === null) return; // can't measure while hidden
-  chatInput.style.height = chatInput.scrollHeight + "px";
+
+  // scrollHeight doesn't include the border, but the box's height does (box-sizing: border-box)
+  const border = chatInput.offsetHeight - chatInput.clientHeight;
+  const needed = chatInput.scrollHeight + border;
+  const maxHeight = parseFloat(getComputedStyle(chatInput).maxHeight) || Infinity;
+
+  chatInput.style.height = Math.min(needed, maxHeight) + "px";
+  chatInput.style.overflowY = needed > maxHeight ? "auto" : "hidden"; // scroll only when it's full
 }
 
 // Ask the AI for its next message in the current chat and stream it onto the screen.

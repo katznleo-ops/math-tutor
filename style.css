@@ -931,3 +931,56 @@ button:disabled {
     animation: none;
   }
 }
+
+/* ---------- Header: buttons stay on the title row ----------
+   The title and tags take whatever room is left after the buttons.
+   If the pink topic tag doesn't fit, it shrinks and ends in "…"
+   (hover it to see the full topic). */
+
+.chat-header {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.chat-heading {
+  flex: 1 1 auto;
+  min-width: 0; /* allow the title area to shrink instead of pushing the buttons */
+}
+
+.chat-heading h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-tags {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.tag {
+  flex-shrink: 0;
+}
+
+.tag.pink {
+  flex-shrink: 1; /* only the topic tag gives up space */
+  min-width: 48px;
+}
+
+.chat-actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+/* On phones the sidebar is a drawer, so let the header wrap onto two rows */
+@media (max-width: 800px) {
+  .chat-header,
+  .chat-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* The message box only scrolls once it reaches its max height */
+.chat-form textarea {
+  overflow-y: hidden;
+}
