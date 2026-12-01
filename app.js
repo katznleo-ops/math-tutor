@@ -47,6 +47,12 @@ const chatInput = document.getElementById("chatInput");
 const sendButton = document.getElementById("sendButton");
 const usageNote = document.getElementById("usageNote");
 
+//New chat pop up
+const newChatDialog = document.getElementById("newChatDialog");
+const newChatGrade = document.getElementById("newChatGrade");
+const newChatCourse = document.getElementById("newChatCourse");
+const newChatUnit = document.getElementById("newChatUnit");
+
 // What the user has picked so far
 const answers = {
   grade: null,
