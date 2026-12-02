@@ -1008,3 +1008,117 @@ button:disabled {
   color: inherit !important;
   font-family: inherit;
 }
+
+/* ---------- Formatted tutor replies (Markdown + math) ----------
+   .rich is added by renderRichText() once a reply is turned into HTML. */
+
+.bubble.rich {
+  white-space: normal; /* line breaks now come from the HTML, not the raw text */
+}
+
+.bubble.rich > :first-child {
+  margin-top: 0;
+}
+
+.bubble.rich > :last-child {
+  margin-bottom: 0;
+}
+
+.bubble.rich p {
+  margin: 0 0 10px;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.bubble.rich h1,
+.bubble.rich h2,
+.bubble.rich h3,
+.bubble.rich h4 {
+  margin: 14px 0 6px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--title);
+}
+
+.bubble.rich ul,
+.bubble.rich ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.bubble.rich li {
+  margin: 3px 0;
+}
+
+.bubble.rich li::marker {
+  color: var(--lavender-dark);
+  font-weight: 700;
+}
+
+.bubble.rich hr {
+  border: none;
+  border-top: 2px solid var(--border);
+  margin: 14px 0;
+}
+
+.bubble.rich code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: var(--lavender-light);
+}
+
+.bubble.rich pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--lavender-light);
+  overflow-x: auto;
+}
+
+.bubble.rich pre code {
+  padding: 0;
+  background: none;
+}
+
+.bubble.rich blockquote {
+  margin: 0 0 10px;
+  padding: 4px 12px;
+  border-left: 3px solid var(--lavender);
+  color: var(--muted);
+}
+
+.bubble.rich table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 10px;
+}
+
+.bubble.rich th,
+.bubble.rich td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  text-align: center;
+}
+
+.bubble.rich a {
+  color: var(--lavender-dark);
+}
+
+/* Equations on their own line: a soft panel, centered, scroll if too wide */
+.bubble.rich .katex-display {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #faf7ff;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Inline math sits on the text line without stretching it */
+.bubble.rich .katex {
+  font-size: 1.08em;
+}

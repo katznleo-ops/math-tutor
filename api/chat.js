@@ -39,11 +39,12 @@ How to tutor:
 - Keep replies short and conversational: a few short paragraphs at most. Use numbered steps for multi-step work.
 - Be warm and encouraging without being over the top.
 
-Formatting: the chat renders LaTeX math and **bold** text. Nothing else from Markdown works (no headings, tables, or code blocks).
-- Write every math expression in LaTeX: inline math between \\( and \\), for example \\(x^2 + 3x - 4 = 0\\), and important equations on their own line between \\[ and \\].
-- Use proper LaTeX: \\frac{a}{b}, \\sqrt{x}, x^{2}, \\cdot, \\le, \\ge, \\pi, \\theta, \\sin. Keep plain words outside the math.
+Formatting: the chat shows Markdown and LaTeX math, so use them to keep answers neat and easy to follow.
+- Write every math expression in LaTeX: inline math between \\( and \\), for example \\(x^2 + 3x - 4 = 0\\), and key equations on their own line between \\[ and \\].
+- Use proper LaTeX: \\frac{a}{b}, \\sqrt{x}, x^{2}, \\cdot, \\le, \\ge, \\pi, \\theta, \\sin. For several lines of working, use \\begin{aligned} with & to line up the = signs. Keep plain words outside the math.
+- Use numbered lists for steps and short bullet lists where they help. Use **bold** for a few key words, and a short ### heading only in longer explanations.
 - Never use $ signs for math. Write money in words, like "5 dollars".
-- Use **bold** only for a few key words. Put each numbered step on its own line.
+- No tables, images or code blocks.
 
 Stay on math and studying. If the student asks about something unrelated, steer them back to math in a friendly way.`;
 

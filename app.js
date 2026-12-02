@@ -325,46 +325,69 @@ function scrollToBottom() {
 }
 
 // ---------- Rendering the tutor's replies ----------
-// Replies can contain LaTeX math (drawn by KaTeX, loaded in index.html)
-// and **bold**. Everything is added as text nodes, never as HTML, so a reply
-// can't inject anything into the page.
+// The tutor writes Markdown (bold, lists, headings) with LaTeX math in it.
+// Three libraries from index.html turn that into a neat message:
+//   KaTeX draws the math, marked turns Markdown into HTML,
+//   DOMPurify removes anything unsafe from that HTML before it's shown.
 
-const MATH_DELIMITERS = [
-  { left: "$$", right: "$$", display: true },
-  { left: "\\[", right: "\\]", display: true },
-  { left: "\\(", right: "\\)", display: false },
-  { left: "$", right: "$", display: false },
-];
+// Math the tutor might write, in this order:
+//   $$ ... $$ and \[ ... \]  equations on their own line
+//   \( ... \) and $ ... $     math inside a sentence
+// A single $ only counts as math when it hugs the math ($x$, not "$ 5"),
+// and not when a digit follows the closing $ ("$5 and $10" stays money).
+const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?=\S)((?:\\.|[^$\\\n])+?)(?<=\S)\$(?!\d)/g;
+
+function renderingLibrariesLoaded() {
+  return Boolean(window.katex && window.marked && window.DOMPurify);
+}
 
 function renderRichText(element, text) {
-  // A display equation is its own block, so drop the line breaks around it
-  // (otherwise white-space: pre-wrap would show extra blank lines)
-  text = text.replace(/\n*(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])\n*/g, "$1");
-
-  element.replaceChildren();
-  let last = 0;
-
-  // **bold** and "## heading" lines both become <strong>
-  for (const match of text.matchAll(/\*\*([^*\n]+)\*\*|^#{1,6}[ \t]+(.+)$/gm)) {
-    element.append(text.slice(last, match.index));
-    const strong = document.createElement("strong");
-    strong.textContent = match[1] ?? match[2];
-    element.append(strong);
-    last = match.index + match[0].length;
+  // If the libraries didn't load (offline, CDN down), show the reply as plain text
+  if (!renderingLibrariesLoaded()) {
+    element.classList.remove("rich");
+    element.textContent = text;
+    return;
   }
-  element.append(text.slice(last));
 
-  // Merge neighbouring text pieces so math split across them is found
-  element.normalize();
+  // 1. Take the math out and leave a marker, so Markdown can't change it
+  //    (Markdown would read the _ in x_1 as italics and eat backslashes)
+  const formulas = [];
+  const withMarkers = text.replace(MATH_PATTERN, (match, displayA, displayB, inline, dollar) => {
+    const isDisplay = displayA !== undefined || displayB !== undefined;
+    formulas.push({ tex: displayA ?? displayB ?? inline ?? dollar, isDisplay });
+    const marker = `MATHMARK${formulas.length - 1}END`;
+    return isDisplay ? `\n\n${marker}\n\n` : marker; // equations become their own paragraph
+  });
 
-  if (typeof window.renderMathInElement === "function") {
-    try {
-      window.renderMathInElement(element, { delimiters: MATH_DELIMITERS, throwOnError: false });
-    } catch (error) {
-      console.error("Math rendering failed:", error);
-    }
-  }
+  // 2. Markdown → HTML (breaks: true keeps the tutor's single line breaks)
+  let html = window.marked.parse(withMarkers, { gfm: true, breaks: true });
+
+  // 3. Put the math back, drawn by KaTeX
+  html = html.replace(/MATHMARK(\d+)END/g, (marker, index) => {
+    const { tex, isDisplay } = formulas[index];
+    return window.katex.renderToString(tex.trim(), { displayMode: isDisplay, throwOnError: false });
+  });
+
+  // 4. Remove anything unsafe (scripts, onclick=..., etc.) before showing it
+  element.innerHTML = window.DOMPurify.sanitize(html, { FORBID_TAGS: ["img", "style", "form", "input"] });
+  element.classList.add("rich");
+
+  // Links open in a new tab, so the student doesn't leave the chat
+  element.querySelectorAll("a").forEach((link) => {
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  });
 }
+
+// The page's scripts load after app.js starts, so redraw any replies that were
+// shown before they were ready (for example a saved chat opened very quickly)
+window.addEventListener("load", () => {
+  if (!currentChat) return;
+  const aiMessages = currentChat.messages.filter((m) => m.role === "assistant");
+  chatMessages.querySelectorAll(".message.ai:not(.error) .bubble:not(.rich)").forEach((bubble, i) => {
+    if (aiMessages[i]) renderRichText(bubble, aiMessages[i].content);
+  });
+});
 
 function addMessage(role, text) {
   const message = document.createElement("div");

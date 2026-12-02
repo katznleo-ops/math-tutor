@@ -417,7 +417,13 @@ using `createElement`, `className` and `append`, then scrolls to the bottom. It 
 
 > **Safety note:** text goes in with `textContent`, never `innerHTML`. `textContent` shows text *as text*. If someone typed `<script>…</script>`, it would just appear as those characters, not run. `innerHTML` is only used in `showTyping` for a fixed, hard-coded snippet.
 
-**`renderRichText(element, text)`** draws the tutor's replies. It builds the bubble from text pieces (never `innerHTML`, so a reply can't inject HTML), turns `**bold**` and `## heading` lines into `<strong>`, merges the text pieces back together with `normalize()`, then calls KaTeX's `renderMathInElement` to turn `\\( … \\)`, `\\[ … \\]`, `$ … $` and `$$ … $$` into drawn math. KaTeX is loaded from a CDN in `index.html` with integrity hashes; if it fails to load, replies still show as plain text. While a reply streams in, it's re-rendered at most once per screen refresh (`requestAnimationFrame`). Students' own messages are never rendered, so they show exactly as typed.
+**`renderRichText(element, text)`** turns a tutor reply (Markdown with LaTeX math) into a neat message, using three libraries loaded from jsDelivr in `index.html` (each with an integrity hash):
+1. **Take the math out.** `MATH_PATTERN` finds `$$…$$`, `\[…\]` (equations on their own line), `\(…\)` and `$…$` (inline), stores each formula, and leaves a marker like `MATHMARK0END`. This matters because Markdown would otherwise mangle LaTeX (it reads the `_` in `x_1` as italics and eats backslashes). A single `$` only counts as math when it hugs the formula and isn't followed by a digit, so "$5 and $10" stays money.
+2. **Markdown to HTML** with `marked.parse` (`breaks: true` keeps single line breaks): lists, `**bold**`, `*italics*`, `### headings`, `---` dividers, `code`.
+3. **Put the math back**: each marker is replaced with `katex.renderToString(...)`. Equations get `displayMode: true` and show in a soft centered panel.
+4. **Clean it** with `DOMPurify.sanitize` before setting `innerHTML`. This removes scripts, `onerror=`/`onclick=` handlers, `javascript:` links, and (by our choice) images, styles and forms. Links that survive open in a new tab.
+
+If the libraries haven't loaded (offline, CDN down), replies are shown as plain text instead. The `rich` class switches the bubble from `white-space: pre-wrap` (keep the raw text's line breaks) to `normal` (the HTML handles layout). While a reply streams in, it's re-rendered at most once per screen refresh (`requestAnimationFrame`). Students' own messages are never rendered, so they show exactly as typed.
 
 **`makeTag`, `renderTags`** build the three pills (grade, course, pink topic). The pink one gets `id="topicTag"` so it can be updated later, and its tooltip (`title`) shows the student's full original description.
 
